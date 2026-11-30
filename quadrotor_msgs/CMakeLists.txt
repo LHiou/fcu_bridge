@@ -7,8 +7,8 @@ find_package(std_msgs REQUIRED)
 find_package(rosidl_default_generators REQUIRED)
 
 rosidl_generate_interfaces(${PROJECT_NAME}
-  "msg/PositionCommand.msg"
-  DEPENDENCIES geometry_msgs std_msgs
+    "msg/PositionCommand.msg"
+    DEPENDENCIES geometry_msgs std_msgs
 )
 
 ament_export_dependencies(rosidl_default_runtime)
