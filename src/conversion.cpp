@@ -339,11 +339,11 @@ bool write(const Motion &motion, PositionTarget &output) {
         return false;
     }
     constexpr uint16_t kIgnorePosition =
-            PositionTarget::IGNORE_PX | PositionTarget::IGNORE_PY | PositionTarget::IGNORE_PZ;
+        PositionTarget::IGNORE_PX | PositionTarget::IGNORE_PY | PositionTarget::IGNORE_PZ;
     constexpr uint16_t kIgnoreVelocity =
-            PositionTarget::IGNORE_VX | PositionTarget::IGNORE_VY | PositionTarget::IGNORE_VZ;
+        PositionTarget::IGNORE_VX | PositionTarget::IGNORE_VY | PositionTarget::IGNORE_VZ;
     constexpr uint16_t kIgnoreAcceleration =
-            PositionTarget::IGNORE_AFX | PositionTarget::IGNORE_AFY | PositionTarget::IGNORE_AFZ;
+        PositionTarget::IGNORE_AFX | PositionTarget::IGNORE_AFY | PositionTarget::IGNORE_AFZ;
     output.header           = *motion.header;
     output.coordinate_frame = PositionTarget::FRAME_LOCAL_NED;
     output.type_mask        = kIgnorePosition | kIgnoreVelocity | kIgnoreAcceleration | PositionTarget::IGNORE_YAW |
@@ -443,28 +443,28 @@ OutputType output(int fields) {
 }
 
 const InputType kInputs[] = {
-        input<gm::Point>(kPosition),
-        input<gm::PointStamped>(kPosition),
-        input<gm::Pose>(kPose),
-        input<gm::PoseStamped>(kPose),
-        input<gm::PoseWithCovariance>(kPose),
-        input<gm::PoseWithCovarianceStamped>(kPose),
-        input<gm::Twist>(kVelocity),
-        input<gm::TwistStamped>(kVelocity),
-        input<gm::TwistWithCovariance>(kVelocity),
-        input<gm::TwistWithCovarianceStamped>(kVelocity),
-        input<gm::Accel>(kAcceleration),
-        input<gm::AccelStamped>(kAcceleration),
-        input<nav_msgs::msg::Odometry>(kPose),
-        input<TrajectoryPoint>(kAll),
+    input<gm::Point>(kPosition),
+    input<gm::PointStamped>(kPosition),
+    input<gm::Pose>(kPose),
+    input<gm::PoseStamped>(kPose),
+    input<gm::PoseWithCovariance>(kPose),
+    input<gm::PoseWithCovarianceStamped>(kPose),
+    input<gm::Twist>(kVelocity),
+    input<gm::TwistStamped>(kVelocity),
+    input<gm::TwistWithCovariance>(kVelocity),
+    input<gm::TwistWithCovarianceStamped>(kVelocity),
+    input<gm::Accel>(kAcceleration),
+    input<gm::AccelStamped>(kAcceleration),
+    input<nav_msgs::msg::Odometry>(kPose),
+    input<TrajectoryPoint>(kAll),
 };
 
 const OutputType kOutputs[] = {
-        output<gm::Point>(kPosition),     output<gm::PointStamped>(kPosition),
-        output<gm::Pose>(kPose),          output<gm::PoseStamped>(kPose),
-        output<gm::Twist>(kVelocity),     output<gm::TwistStamped>(kVelocity),
-        output<gm::Accel>(kAcceleration), output<gm::AccelStamped>(kAcceleration),
-        output<PositionTarget>(0),
+    output<gm::Point>(kPosition),     output<gm::PointStamped>(kPosition),
+    output<gm::Pose>(kPose),          output<gm::PoseStamped>(kPose),
+    output<gm::Twist>(kVelocity),     output<gm::TwistStamped>(kVelocity),
+    output<gm::Accel>(kAcceleration), output<gm::AccelStamped>(kAcceleration),
+    output<PositionTarget>(0),
 };
 
 /**
@@ -491,18 +491,20 @@ uint16_t ignoreFields(const std::vector<std::string> &fields) {
     if (fields.empty()) {
         return 0;
     }
-    static const std::pair<const char *, uint16_t> bits[] = {{"px", PositionTarget::IGNORE_PX},
-                                                             {"py", PositionTarget::IGNORE_PY},
-                                                             {"pz", PositionTarget::IGNORE_PZ},
-                                                             {"vx", PositionTarget::IGNORE_VX},
-                                                             {"vy", PositionTarget::IGNORE_VY},
-                                                             {"vz", PositionTarget::IGNORE_VZ},
-                                                             {"ax", PositionTarget::IGNORE_AFX},
-                                                             {"ay", PositionTarget::IGNORE_AFY},
-                                                             {"az", PositionTarget::IGNORE_AFZ},
-                                                             {"yaw", PositionTarget::IGNORE_YAW},
-                                                             {"yaw_rate", PositionTarget::IGNORE_YAW_RATE}};
-    uint16_t ignore                                       = kControlFields;
+    static const std::pair<const char *, uint16_t> bits[] = {
+        {"px", PositionTarget::IGNORE_PX},
+        {"py", PositionTarget::IGNORE_PY},
+        {"pz", PositionTarget::IGNORE_PZ},
+        {"vx", PositionTarget::IGNORE_VX},
+        {"vy", PositionTarget::IGNORE_VY},
+        {"vz", PositionTarget::IGNORE_VZ},
+        {"ax", PositionTarget::IGNORE_AFX},
+        {"ay", PositionTarget::IGNORE_AFY},
+        {"az", PositionTarget::IGNORE_AFZ},
+        {"yaw", PositionTarget::IGNORE_YAW},
+        {"yaw_rate", PositionTarget::IGNORE_YAW_RATE}
+    };
+    uint16_t ignore = kControlFields;
     for (const auto &field: fields) {
         auto bit = std::find_if(std::begin(bits), std::end(bits), [&](const auto &entry) {
             return field == entry.first;

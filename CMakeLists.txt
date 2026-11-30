@@ -15,14 +15,40 @@ find_package(quadrotor_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(std_srvs REQUIRED)
 
-add_library(conversion STATIC src/conversion.cpp)
-target_include_directories(conversion PUBLIC include)
-ament_target_dependencies(conversion rclcpp geometry_msgs nav_msgs trajectory_msgs mavros_msgs quadrotor_msgs std_msgs)
+add_library(conversion STATIC
+    src/conversion.cpp
+)
+target_include_directories(conversion PUBLIC
+    include
+)
+ament_target_dependencies(conversion PUBLIC
+    rclcpp
+    geometry_msgs
+    nav_msgs
+    trajectory_msgs
+    mavros_msgs
+    quadrotor_msgs
+    std_msgs
+)
 
-add_executable(bridge src/bridge.cpp)
-target_link_libraries(bridge conversion)
-ament_target_dependencies(bridge std_srvs)
-install(TARGETS bridge DESTINATION lib/${PROJECT_NAME})
-install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
+add_executable(bridge
+    src/bridge.cpp
+)
+target_link_libraries(bridge
+    conversion
+)
+ament_target_dependencies(bridge
+    std_srvs
+)
+
+install(TARGETS
+    bridge
+    DESTINATION lib/${PROJECT_NAME}
+)
+install(DIRECTORY
+    launch
+    config
+    DESTINATION share/${PROJECT_NAME}
+)
 
 ament_package()

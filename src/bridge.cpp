@@ -125,53 +125,52 @@ private:
         active_pub_         = create_publisher<std_msgs::msg::Bool>("control/autonomous_active", retained);
         setRequest(0);
         ready_sub_ =
-                create_subscription<Request>("control/autonomous_ready", retained, [this](Request::ConstSharedPtr msg) {
-                    if (request_.data && msg->data == request_.data && !ready_) {
-                        ready_       = true;
-                        ready_stamp_ = now().nanoseconds();
-                    }
-                });
+            create_subscription<Request>("control/autonomous_ready", retained, [this](Request::ConstSharedPtr msg) {
+                if (request_.data && msg->data == request_.data && !ready_) {
+                    ready_       = true;
+                    ready_stamp_ = now().nanoseconds();
+                }
+            });
         state_sub_ = create_subscription<mavros_msgs::msg::State>(
-                "mavros/state", rclcpp::SensorDataQoS(), [this](mavros_msgs::msg::State::ConstSharedPtr msg) {
-                    last_state_ = Clock::now();
-                    disarmed_   = msg->connected && !msg->armed;
-                    offboard_   = msg->connected && msg->armed && msg->mode == "OFFBOARD";
-                    if (!offboard_ && request_.data) {
-                        setRequest(0);
-                    }
-                });
+            "mavros/state", rclcpp::SensorDataQoS(), [this](mavros_msgs::msg::State::ConstSharedPtr msg) {
+                last_state_ = Clock::now();
+                disarmed_   = msg->connected && !msg->armed;
+                offboard_   = msg->connected && msg->armed && msg->mode == "OFFBOARD";
+                if (!offboard_ && request_.data) {
+                    setRequest(0);
+                }
+            });
         odom_sub_ = create_subscription<nav_msgs::msg::Odometry>(
-                "mavros/local_position/odom", rclcpp::SensorDataQoS(),
-                [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) {
-                    const double z = msg->pose.pose.position.z;
-                    if (!std::isfinite(z)) {
-                        return;
-                    }
-                    last_odom_ = Clock::now();
-                    if (disarmed_) {
-                        ground_ = z;
-                    }
-                    airborne_ = ground_ && z - *ground_ >= (airborne_ ? 0.2 : 0.5);
-                });
+            "mavros/local_position/odom", rclcpp::SensorDataQoS(), [this](nav_msgs::msg::Odometry::ConstSharedPtr msg) {
+                const double z = msg->pose.pose.position.z;
+                if (!std::isfinite(z)) {
+                    return;
+                }
+                last_odom_ = Clock::now();
+                if (disarmed_) {
+                    ground_ = z;
+                }
+                airborne_ = ground_ && z - *ground_ >= (airborne_ ? 0.2 : 0.5);
+            });
         toggle_ = create_service<Trigger>(
-                "control/toggle", [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr res) {
-                    if (request_.data) {
-                        setRequest(0);
-                        res->message = "已切换到手控";
-                    } else if (count_publishers(publisher_->get_topic_name()) > 1) {
-                        res->success = false;
-                        res->message = "飞控设定点话题存在其他发布者";
-                        return;
-                    } else if (!airborneOffboard()) {
-                        res->success = false;
-                        res->message = "请先解锁、进入 OFFBOARD 并起飞";
-                        return;
-                    } else {
-                        setRequest(static_cast<uint64_t>(Clock::now().time_since_epoch().count()));
-                        res->message = "已请求自主，等待新轨迹，当前仍可手控";
-                    }
-                    res->success = true;
-                });
+            "control/toggle", [this](Trigger::Request::SharedPtr, Trigger::Response::SharedPtr res) {
+                if (request_.data) {
+                    setRequest(0);
+                    res->message = "已切换到手控";
+                } else if (count_publishers(publisher_->get_topic_name()) > 1) {
+                    res->success = false;
+                    res->message = "飞控设定点话题存在其他发布者";
+                    return;
+                } else if (!airborneOffboard()) {
+                    res->success = false;
+                    res->message = "请先解锁、进入 OFFBOARD 并起飞";
+                    return;
+                } else {
+                    setRequest(static_cast<uint64_t>(Clock::now().time_since_epoch().count()));
+                    res->message = "已请求自主，等待新轨迹，当前仍可手控";
+                }
+                res->success = true;
+            });
         watchdog_ = create_wall_timer(std::chrono::milliseconds(50), [this] {
             if (request_.data &&
                 (!airborneOffboard() || (active_ && Clock::now() - last_command_ > std::chrono::milliseconds(500)))) {
