@@ -2,7 +2,13 @@
     ros__parameters:
         # 相对话题名会加上 Compose 指定的 UAV_NAMESPACE，便于多机复用
         input_topic: control/manual
-        input_type: trajectory_msgs/msg/MultiDOFJointTrajectoryPoint
+        input_type: geometry_msgs/msg/Twist
+
+        # 可选白名单，例如仅使用三轴速度时设置 active_fields: [vx, vy, vz]
+        autonomous_input_topic: fuel/position_cmd
+        autonomous_input_type: quadrotor_msgs/msg/PositionCommand
+        
+        # 自主输入同样支持 autonomous_active_fields；省略时使用完整轨迹
         output_topic: mavros/setpoint_raw/local
         output_type: mavros_msgs/msg/PositionTarget
 

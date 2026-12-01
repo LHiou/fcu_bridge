@@ -223,11 +223,16 @@ private:
             return;
         }
         std_msgs::msg::Header fallback;
-        fallback.stamp    = now();
-        fallback.frame_id = frame_id_;
-        if (manual_ignore_) {
+        const bool body_velocity = input_type_ == "geometry_msgs/msg/Twist" && output_type_ == kTarget;
+        fallback.stamp            = now();
+        fallback.frame_id         = body_velocity ? "base_link" : frame_id_;
+
+        if (manual_ignore_ || body_velocity) {
             mavros_msgs::msg::PositionTarget target;
             if (makeTarget(input_type_, *input, fallback, manual_ignore_, target)) {
+                if (body_velocity) {
+                    target.coordinate_frame = mavros_msgs::msg::PositionTarget::FRAME_BODY_NED;
+                }
                 publishTarget(target);
             }
             return;
