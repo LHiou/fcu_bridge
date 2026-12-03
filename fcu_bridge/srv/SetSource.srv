@@ -1,0 +1,6 @@
+# Accepted sources: aslz and fuel.
+string source
+---
+bool success
+string active_source
+string message

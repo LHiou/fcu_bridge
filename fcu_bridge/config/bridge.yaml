@@ -1,10 +1,41 @@
-/**:
+/**/fcu_bridge:
     ros__parameters:
-        # 相对话题名会加上 Compose 指定的 UAV_NAMESPACE，便于多机复用
-        input_topic: control/manual
-        input_type: trajectory_msgs/msg/MultiDOFJointTrajectoryPoint
-        output_topic: mavros/setpoint_raw/local
-        output_type: mavros_msgs/msg/PositionTarget
+        aslz:
+            frame: body
 
-        # 仅用于无 Header 的输入；已有 Header 的消息保留原时间戳和坐标系
-        frame_id: map
+            input_topic: /joy
+            input_type: sensor_msgs/msg/Joy
+            input_reliability: reliable
+
+            output_topic: mavros/setpoint_raw/local
+            output_type: mavros_msgs/msg/PositionTarget
+            output_reliability: best_effort
+
+            publish_mode: periodic
+            publish_rate_hz: 20.0
+
+            # index 对应 Joy.axes；scale 为满量程速度 (m/s) 或偏航角速度 (rad/s)
+            axes:
+                yaw_rate: {index: 0, scale: 1.0}
+                vertical_speed: {index: 1, scale: 1.0}
+                lateral_speed: {index: 2, scale: 1.0}
+                forward_speed: {index: 3, scale: 1.0}
+
+            # Joy.buttons 的上升沿只请求一次服务
+            buttons:
+                arm: 7
+                disarm: 8
+                offboard: 9
+
+        fuel:
+            frame: world
+
+            input_topic: fuel/position_cmd
+            input_type: quadrotor_msgs/msg/PositionCommand
+            input_reliability: best_effort
+
+            output_topic: mavros/setpoint_raw/local
+            output_type: mavros_msgs/msg/PositionTarget
+            output_reliability: best_effort
+
+            publish_mode: on_input
