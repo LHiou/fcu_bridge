@@ -1,5 +1,16 @@
 /**/fcu_bridge:
     ros__parameters:
+        # 启动时读取，优先级为 namespace:= > UAV_NAMESPACE > 此处配置。
+        uav_namespace: uav0
+
+        # 定位反馈独立于控制源，默认随节点启动。相对话题跟随每架飞机的命名空间。
+        lvins:
+            enabled: true
+            input_topic: slam/update_nav_state
+            input_reliability: best_effort
+            output_topic: mavros/vision_pose/pose  # geometry_msgs/msg/PoseStamped
+            output_reliability: reliable
+
         aslz:
             frame: body
 
