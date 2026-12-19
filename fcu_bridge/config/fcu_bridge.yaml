@@ -10,6 +10,8 @@
             input_reliability: best_effort
             output_topic: mavros/vision_pose/pose  # geometry_msgs/msg/PoseStamped
             output_reliability: reliable
+            reset_input_topic: slam/reset  # std_msgs/msg/UInt64，每条消息转发一次
+            reset_output_topic: mavros/vision_pose/reset  # std_msgs/msg/Empty
 
         aslz:
             frame: body
