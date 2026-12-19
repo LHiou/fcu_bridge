@@ -2,6 +2,7 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <exception>
 #include <functional>
 #include <limits>
@@ -152,12 +153,15 @@ private:
             }
         }
 
-        // 每条通知转发一次，由 MAVROS 在下一帧有效位姿上更新 reset_counter
+        // LVINS 每帧发布累计重置次数。首帧只记录基准，之后仅在计数变化时通知 MAVROS
         const auto reset_qos = rclcpp::QoS(1).reliable().durability_volatile();
         vision_reset_pub_ = create_publisher<VisionReset>(reset_output, reset_qos);
         lvins_reset_sub_ = create_subscription<LvinsReset>(
-            reset_input, rclcpp::SensorDataQoS(), [this](const LvinsReset &) {
-                vision_reset_pub_->publish(VisionReset{});
+            reset_input, rclcpp::SensorDataQoS(), [this](const LvinsReset &msg) {
+                if (last_lvins_reset_count_ && msg.data != *last_lvins_reset_count_) {
+                    vision_reset_pub_->publish(VisionReset{});
+                }
+                last_lvins_reset_count_ = msg.data;
             });
         RCLCPP_INFO(get_logger(), "lvins reset: %s -> %s", lvins_reset_sub_->get_topic_name(),
                     vision_reset_pub_->get_topic_name());
@@ -428,6 +432,7 @@ private:
     rclcpp::Subscription<Odometry>::SharedPtr odom_sub_;
     rclcpp::Publisher<VisionReset>::SharedPtr vision_reset_pub_;
     rclcpp::Subscription<LvinsReset>::SharedPtr lvins_reset_sub_;
+    std::optional<std::uint64_t> last_lvins_reset_count_;
     Preset aslz_config_, fuel_config_;
     std::optional<std::string> fuel_config_error_;
     rclcpp::Service<SetSource>::SharedPtr source_service_;
