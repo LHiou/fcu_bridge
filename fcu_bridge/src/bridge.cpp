@@ -7,12 +7,17 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 
+#include <geometry_msgs/msg/pose_stamped.hpp>
 #include <mavros_msgs/srv/command_bool.hpp>
 #include <mavros_msgs/srv/set_mode.hpp>
+#include <nav_msgs/msg/odometry.hpp>
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/joy.hpp>
+#include <std_msgs/msg/empty.hpp>
+#include <std_msgs/msg/u_int64.hpp>
 
 #include "fcu_bridge/conversion.hpp"
 #include "fcu_bridge/srv/set_source.hpp"
@@ -47,6 +52,7 @@ public:
             fuel_config_error_ = error.what();
         }
 
+        startLvins();
         activatePreset("aslz");
         source_service_ = create_service<SetSource>(
             "~/set_source", std::bind(&Bridge::onSetSource, this, std::placeholders::_1, std::placeholders::_2));
@@ -55,6 +61,10 @@ public:
 private:
     using Target          = mavros_msgs::msg::PositionTarget;
     using Joy             = sensor_msgs::msg::Joy;
+    using Odometry        = nav_msgs::msg::Odometry;
+    using PoseStamped     = geometry_msgs::msg::PoseStamped;
+    using LvinsReset      = std_msgs::msg::UInt64;
+    using VisionReset     = std_msgs::msg::Empty;
     using Arm             = mavros_msgs::srv::CommandBool;
     using Mode            = mavros_msgs::srv::SetMode;
     using SetSource       = srv::SetSource;
@@ -92,6 +102,67 @@ private:
 
     static constexpr const char *kTarget = "mavros_msgs/msg/PositionTarget";
 
+    rclcpp::QoS readQos(const std::string &name, const std::string &fallback, size_t depth = 1) {
+        const auto reliability = parameter<std::string>(name, fallback);
+        if (reliability == "best_effort") {
+            return rclcpp::QoS(depth).best_effort();
+        }
+        if (reliability == "reliable") {
+            return rclcpp::QoS(depth).reliable();
+        }
+        throw std::invalid_argument(name + " 要求 reliable 或 best_effort");
+    }
+
+    // 定位反馈独立于控制源。保留测量时间和 ROS 位姿，由 MAVROS vision_pose 插件转换轴系。
+    void startLvins() {
+        if (!parameter<bool>("lvins.enabled", true)) {
+            return;
+        }
+        const auto input = parameter<std::string>("lvins.input_topic", "slam/update_nav_state");
+        const auto output = parameter<std::string>("lvins.output_topic", "mavros/vision_pose/pose");
+        const auto reset_input = parameter<std::string>("lvins.reset_input_topic", "slam/reset");
+        const auto reset_output = parameter<std::string>("lvins.reset_output_topic", "mavros/vision_pose/reset");
+        const auto input_qos = readQos("lvins.input_reliability", "best_effort");
+        const auto output_qos = readQos("lvins.output_reliability", "reliable");
+        const auto topics = get_node_topics_interface();
+        std::set<std::string> names{topics->resolve_topic_name(input), topics->resolve_topic_name(output)};
+        if (names.size() != 2) {
+            RCLCPP_ERROR(get_logger(), "LVINS 位姿输入与输出话题重名，跳过 LVINS 转发: %s", names.begin()->c_str());
+            return;
+        }
+
+        vision_pose_pub_ = create_publisher<PoseStamped>(output, output_qos);
+        odom_sub_ = create_subscription<Odometry>(input, input_qos, [this](const Odometry &msg) {
+            if (msg.header.frame_id.empty()) {
+                RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 5000, "LVINS 位姿缺少参考坐标系");
+                return;
+            }
+            PoseStamped pose;
+            pose.header = msg.header;
+            pose.pose = msg.pose.pose;
+            vision_pose_pub_->publish(pose);
+        });
+        RCLCPP_INFO(get_logger(), "lvins: %s -> %s", odom_sub_->get_topic_name(), vision_pose_pub_->get_topic_name());
+
+        for (const auto &topic: {reset_input, reset_output}) {
+            const auto name = topics->resolve_topic_name(topic);
+            if (!names.insert(name).second) {
+                RCLCPP_ERROR(get_logger(), "LVINS reset 话题重名，跳过 reset 转发: %s", name.c_str());
+                return;
+            }
+        }
+
+        // 每条通知转发一次，由 MAVROS 在下一帧有效位姿上更新 reset_counter
+        const auto reset_qos = rclcpp::QoS(1).reliable().durability_volatile();
+        vision_reset_pub_ = create_publisher<VisionReset>(reset_output, reset_qos);
+        lvins_reset_sub_ = create_subscription<LvinsReset>(
+            reset_input, rclcpp::SensorDataQoS(), [this](const LvinsReset &) {
+                vision_reset_pub_->publish(VisionReset{});
+            });
+        RCLCPP_INFO(get_logger(), "lvins reset: %s -> %s", lvins_reset_sub_->get_topic_name(),
+                    vision_reset_pub_->get_topic_name());
+    }
+
     /**
      * @brief 读取一个预设独立的输入、输出与坐标系参数
      * @param name 预设名
@@ -105,8 +176,7 @@ private:
                                                  manual ? "sensor_msgs/msg/Joy" : "quadrotor_msgs/msg/PositionCommand");
         const auto output_type = parameter<std::string>(name + ".output_type", kTarget);
         const auto frame       = parameter<std::string>(name + ".frame", manual ? "body" : "world");
-        const auto reliability =
-            parameter<std::string>(name + ".input_reliability", manual ? "reliable" : "best_effort");
+        const auto qos = readQos(name + ".input_reliability", manual ? "reliable" : "best_effort", manual ? 10 : 1);
         const auto output_reliability = parameter<std::string>(name + ".output_reliability", "best_effort");
         const auto mode = parameter<std::string>(name + ".publish_mode", manual ? "periodic" : "on_input");
 
@@ -120,15 +190,6 @@ private:
         if ((frame != "body" && frame != "world") ||
             (type == "quadrotor_msgs/msg/PositionCommand" && frame != "world")) {
             throw std::invalid_argument(name + " 坐标系无效，FUEL PositionCommand 使用 world");
-        }
-        if (reliability != "reliable" && reliability != "best_effort") {
-            throw std::invalid_argument(name + ".input_reliability 要求 reliable 或 best_effort");
-        }
-        rclcpp::QoS qos(manual ? 10 : 1);
-        if (reliability == "best_effort") {
-            qos.best_effort();
-        } else {
-            qos.reliable();
         }
 
         const auto topics = get_node_topics_interface();
@@ -351,12 +412,9 @@ private:
         if (!makeTarget(fuel_config_.input_type, *msg, std_msgs::msg::Header(), auto_ignore_, target)) {
             return;
         }
-        if (target.header.stamp.sec < 0 || target.header.stamp.nanosec >= 1'000'000'000) {
-            return;
-        }
-        const auto stamp = rclcpp::Time(target.header.stamp).nanoseconds();
-        const auto age   = now().nanoseconds() - stamp;
-        if (stamp <= 0 || age < 0 || age > 500000000) {
+        // 保留上游时间戳，只检查其有效性，不与桥接节点的时钟比较。
+        const auto &stamp = target.header.stamp;
+        if (stamp.sec < 0 || stamp.nanosec >= 1'000'000'000 || (stamp.sec == 0 && stamp.nanosec == 0)) {
             return;
         }
         if (fuel_config_.input_type == kTarget && target.coordinate_frame != fuel_config_.frame) {
@@ -366,6 +424,10 @@ private:
         publisher_->publish(target);
     }
 
+    rclcpp::Publisher<PoseStamped>::SharedPtr vision_pose_pub_;
+    rclcpp::Subscription<Odometry>::SharedPtr odom_sub_;
+    rclcpp::Publisher<VisionReset>::SharedPtr vision_reset_pub_;
+    rclcpp::Subscription<LvinsReset>::SharedPtr lvins_reset_sub_;
     Preset aslz_config_, fuel_config_;
     std::optional<std::string> fuel_config_error_;
     rclcpp::Service<SetSource>::SharedPtr source_service_;
